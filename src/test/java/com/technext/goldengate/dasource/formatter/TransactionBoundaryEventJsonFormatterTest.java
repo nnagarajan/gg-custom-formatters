@@ -4,6 +4,7 @@ import oracle.goldengate.datasource.DsColumn;
 import oracle.goldengate.datasource.DsOperation;
 import oracle.goldengate.datasource.DsOperation.OpType;
 import oracle.goldengate.datasource.DsTransaction;
+import oracle.goldengate.datasource.ObjectType;
 import oracle.goldengate.datasource.format.NgBAOSFormattedData;
 import oracle.goldengate.datasource.meta.ColumnMetaData;
 import oracle.goldengate.datasource.meta.TableMetaData;
@@ -771,6 +772,49 @@ public class TransactionBoundaryEventJsonFormatterTest {
 
         e = assertThrows(IllegalStateException.class, () -> formatter.setMarkerPos(""));
         assertMessage(e, "markerPos", "true or false");
+    }
+
+    // ---- DDL events are ignored (init is never called in these tests) ----
+
+    private static final String ENABLE_ROW_MOVEMENT = "ALTER TABLE \"APPUSER\".\"ORDERS\" ENABLE ROW MOVEMENT";
+
+    /** Both marker fields on, and both off. */
+    private static List<TransactionBoundaryEventJsonFormatter> flagsOnAndOff() {
+        return Arrays.asList(keysAndPos(new TransactionBoundaryEventJsonFormatter()),
+                new TransactionBoundaryEventJsonFormatter());
+    }
+
+    @Test
+    public void alterTableDoesNotAbend() throws Exception {
+        // ddlOperation is given no output, so returning normally also means no marker was written
+        for (TransactionBoundaryEventJsonFormatter f : flagsOnAndOff()) {
+            f.ddlOperation(OpType.ALTER, ObjectType.TABLE, "ORCLPDB.APPUSER.ORDERS", ENABLE_ROW_MOVEMENT);
+        }
+    }
+
+    @Test
+    public void schemaChangingDdlDoesNotAbend() throws Exception {
+        for (TransactionBoundaryEventJsonFormatter f : flagsOnAndOff()) {
+            for (OpType opType : Arrays.asList(OpType.ALTER, OpType.DROP, OpType.RENAME)) {
+                for (ObjectType objectType : Arrays.asList(ObjectType.TABLE, ObjectType.MATERIALIZED_VIEW)) {
+                    f.ddlOperation(opType, objectType, "ORCLPDB.APPUSER.ORDERS", "");
+                }
+            }
+        }
+    }
+
+    @Test
+    public void markersContinueAfterDdl() throws Exception {
+        for (TransactionBoundaryEventJsonFormatter f : flagsOnAndOff()) {
+            formatter = f;
+            formatter.ddlOperation(OpType.ALTER, ObjectType.TABLE, "ORCLPDB.APPUSER.ORDERS", ENABLE_ROW_MOVEMENT);
+
+            JsonObject marker = (JsonObject) format(delivered("X1", "500", Arrays.asList(op("X1", "500", ORDERS))));
+
+            assertEquals(MARKER_FIELDS, marker.keySet());
+            assertEquals(1, marker.getInt("event_count"));
+            assertEquals(map("ORDERS", 1), counts(marker));
+        }
     }
 
     private static DsOperation notLast(DsOperation op) {

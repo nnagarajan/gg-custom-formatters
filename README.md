@@ -710,5 +710,30 @@ java.lang.NullPointerException: null
         at oracle.goldengate.datasource.UserExitDataSource.newTableMetaData(UserExitDataSource.java:2118) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
 ```
 
+- **NullPointerException in JsonFormatter.ddlOperation** (resolved): GoldenGate's `JsonFormatter.ddlOperation` throws this when an `ALTER`, `DROP` or `RENAME` on a table or materialized view reaches this formatter, and Replicat abends. It uses a JSON schema generator that only GoldenGate's own JSON formatters create, so here it is null. The formatter overrides `ddlOperation` without calling it (it only logs the operation type, object type and object name at debug level), so the error no longer occurs. DDL produces no marker, and `DDL EXCLUDE` is not needed to avoid this error. The original log:
+
+```shell
+DEBUG 2026-11-26 01:19:29.000796 [main] - == JNI == createDDLOperation(502, 1, ORCLPDB.APPUSER.ORDERS, [ALTER TABLE "APPUSER"."ORDERS" ENABLE ROW MOVEMENT /* GOLDENGATE_DDL_REPLICATION */], pos:19/47263390, nex
+tPos: 19/47264742)
+DEBUG 2026-11-26 01:19:29.000796 [main] - Invalidating table metadata from cache. Table name ORCLPDB.APPUSER.ORDERS                                                                                               
+ERROR 2026-11-26 01:19:29.000796 [main] - An exception occurred calling ddlOperation in the formatter.                                                                                                            
+java.lang.NullPointerException: null
+        at oracle.goldengate.format.json.JsonFormatter.ddlOperation(JsonFormatter.java:542) ~[ggformatters-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.handler.NgFormattedOutputHandler.ddlOperation(NgFormattedOutputHandler.java:143) [ggaddons-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.handler.kafka.KafkaHandler.ddlOperation(KafkaHandler.java:325) [ggkafka-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.DsEventManager$7.send(DsEventManager.java:572) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.DsEventManager.distributeEvent(DsEventManager.java:120) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.DsEventManager.fireDDLOperation(DsEventManager.java:580) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.AbstractDataSource.fireDDLOperation(AbstractDataSource.java:572) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+        at oracle.goldengate.datasource.UserExitDataSource.createDDLOperation(UserExitDataSource.java:2095) [ggdbutil-21.4.0.0.0.002.jar:21.4.0.0.0.002]
+WARN  2026-11-26 01:19:29.000800 [main] - Error sending event to listener kafkahandler, status: ABEND, event: DDL Operation
+DEBUG 2026-11-26 01:19:29.000807 [main] - Destructing instance of UserExitDataSource (#1)
+DEBUG 2026-11-26 01:19:29.000807 [main] - AbstractDataSource closing: #1 of class=AbstractDataSource
+DEBUG 2026-11-26 01:19:29.000807 [main] - Destroying handler (#1 of #1 of class=AbstractHandler), kafkahandler(KafkaHandler)
+DEBUG 2026-11-26 01:19:29.000807 [main] - Destroying 0 + event filters
+DEBUG 2026-11-26 01:19:29.000807 [main] - Destructing instance of AbstractHandler (#1)
+DEBUG 2026-11-26 01:19:29.000810 [main] - Destructing instance of AbstractDataSource (#1)
+```
+
 Reference:
 - [Debezium Transaction Metadata](https://debezium.io/documentation/reference/stable/connectors/oracle.html#oracle-transaction-metadata)

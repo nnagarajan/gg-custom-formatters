@@ -4,6 +4,7 @@ import oracle.goldengate.datasource.DsConfiguration;
 import oracle.goldengate.datasource.DsEvent;
 import oracle.goldengate.datasource.DsOperation;
 import oracle.goldengate.datasource.DsTransaction;
+import oracle.goldengate.datasource.ObjectType;
 import oracle.goldengate.datasource.format.NgBAOSFormattedData;
 import oracle.goldengate.datasource.meta.DsMetaData;
 import oracle.goldengate.datasource.meta.TableMetaData;
@@ -180,6 +181,17 @@ public class TransactionBoundaryEventJsonFormatter extends JsonFormatter {
     public void metaDataChanged(DsEvent e, DsMetaData meta) {
         logger.debug("metaDataChanged(): clearing resolved key columns");
         keys.clear();
+    }
+
+    /**
+     * DDL is ignored: it is logged and produces no marker. Does not call {@code super}, which uses a
+     * JSON schema generator that only GoldenGate's own formatters create; here it is null, so the call
+     * would throw and Replicat would abend. Resolved keys are cleared in {@link #metaDataChanged}. The
+     * DDL text is not logged because it can contain secrets.
+     */
+    @Override
+    public void ddlOperation(DsOperation.OpType opType, ObjectType objectType, String objectName, String ddlText) {
+        logger.debug("ddlOperation(): ignoring {} {} {}", opType, objectType, objectName);
     }
 
     /** One marker per source transaction in the delivered transaction, in trail order. */
